@@ -64,6 +64,111 @@ async def establish_error(ctx, error):
     else:
         await ctx.send(f"❌ An error occurred: {error}")
 
+@bot.command(name='assign')
+@commands.has_permissions(manage_roles=True)
+async def assign(ctx):
+    """Assigns Members role to humans and Discord App role to bots across all servers"""
+    await ctx.send("🔄 Starting role assignment across all servers...")
+    
+    total_servers = 0
+    successful_servers = 0
+    
+    for guild in bot.guilds:
+        total_servers += 1
+        try:
+            # Get roles
+            members_role = discord.utils.get(guild.roles, name="Members")
+            discord_app_role = discord.utils.get(guild.roles, name="Discord App")
+            
+            if not members_role or not discord_app_role:
+                await ctx.send(f"⚠️ Skipping {guild.name} - Missing required roles")
+                continue
+            
+            human_count = 0
+            bot_count = 0
+            
+            # Assign roles to all members in the guild
+            for member in guild.members:
+                try:
+                    if member.bot:
+                        # Assign Discord App role to bots
+                        if discord_app_role not in member.roles:
+                            await member.add_roles(discord_app_role, reason="Assign command - bot role")
+                            bot_count += 1
+                    else:
+                        # Assign Members role to humans
+                        if members_role not in member.roles:
+                            await member.add_roles(members_role, reason="Assign command - human role")
+                            human_count += 1
+                except discord.HTTPException:
+                    # Skip members we can't modify due to permissions
+                    continue
+            
+            successful_servers += 1
+            await ctx.send(f"✅ {guild.name}: {human_count} humans got Members, {bot_count} bots got Discord App")
+            
+        except Exception as e:
+            await ctx.send(f"❌ Error in {guild.name}: {str(e)}")
+    
+    await ctx.send(f"🎉 **Assignment complete!** Processed {successful_servers}/{total_servers} servers successfully.")
+
+@assign.error
+async def assign_error(ctx, error):
+    if isinstance(error, commands.MissingPermissions):
+        await ctx.send("❌ You need 'Manage Roles' permission to use this command.")
+    else:
+        await ctx.send(f"❌ An error occurred: {error}")
+
+@bot.command(name='roles')
+@commands.has_permissions(manage_roles=True)
+async def roles(ctx):
+    """Creates Rare Ping and Regional Ping roles with blue color in all servers"""
+    await ctx.send("🎨 Creating ping roles across all servers...")
+    
+    total_servers = 0
+    successful_servers = 0
+    blue_color = discord.Color.blue()
+    
+    roles_to_create = ["Rare Ping", "Regional Ping"]
+    
+    for guild in bot.guilds:
+        total_servers += 1
+        try:
+            created_roles = []
+            
+            for role_name in roles_to_create:
+                # Check if role already exists
+                existing_role = discord.utils.get(guild.roles, name=role_name)
+                if existing_role:
+                    await ctx.send(f"ℹ️ {guild.name}: {role_name} already exists")
+                    continue
+                
+                # Create the role
+                new_role = await guild.create_role(
+                    name=role_name,
+                    color=blue_color,
+                    reason="Created by roles command"
+                )
+                created_roles.append(role_name)
+            
+            if created_roles:
+                successful_servers += 1
+                await ctx.send(f"✅ {guild.name}: Created {', '.join(created_roles)}")
+            
+        except discord.HTTPException as e:
+            await ctx.send(f"❌ Error in {guild.name}: {e}")
+        except Exception as e:
+            await ctx.send(f"❌ Unexpected error in {guild.name}: {e}")
+    
+    await ctx.send(f"🎉 **Role creation complete!** Processed {successful_servers}/{total_servers} servers successfully.")
+
+@roles.error
+async def roles_error(ctx, error):
+    if isinstance(error, commands.MissingPermissions):
+        await ctx.send("❌ You need 'Manage Roles' permission to use this command.")
+    else:
+        await ctx.send(f"❌ An error occurred: {error}")
+
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
