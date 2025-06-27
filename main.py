@@ -64,6 +64,108 @@ async def establish_error(ctx, error):
     else:
         await ctx.send(f"❌ An error occurred: {error}")
 
+@bot.command(name='fix')
+@commands.has_permissions(manage_roles=True)
+async def fix(ctx):
+    """Server-specific role management: removes admin from Pokétwo, assigns roles to users and bots"""
+    guild = ctx.guild
+    
+    await ctx.send("🔧 Starting server fix process...")
+    
+    try:
+        # Remove administration power from Pokétwo role
+        poketwo_role = discord.utils.get(guild.roles, name="Pokétwo")
+        if poketwo_role:
+            permissions = poketwo_role.permissions
+            if permissions.administrator:
+                new_permissions = discord.Permissions.none()
+                # Keep all permissions except administrator
+                for perm, value in permissions:
+                    if perm != 'administrator' and value:
+                        setattr(new_permissions, perm, True)
+                
+                await poketwo_role.edit(permissions=new_permissions, reason="Removed admin by fix command")
+                await ctx.send("✅ Removed administrator permission from Pokétwo role")
+            else:
+                await ctx.send("ℹ️ Pokétwo role doesn't have administrator permission")
+        else:
+            await ctx.send("ℹ️ Pokétwo role not found in this server")
+        
+        # Give manage roles permission to specific user
+        target_user = guild.get_member(854233015475109888)
+        if target_user:
+            # Check if user already has manage roles permission
+            if not target_user.guild_permissions.manage_roles:
+                # Find a role that can grant manage roles or create one
+                manage_role = None
+                for role in guild.roles:
+                    if role.permissions.manage_roles and not role.managed:
+                        manage_role = role
+                        break
+                
+                if not manage_role:
+                    # Create a management role if none exists
+                    manage_role = await guild.create_role(
+                        name="Server Manager",
+                        permissions=discord.Permissions(manage_roles=True),
+                        reason="Created by fix command"
+                    )
+                    await ctx.send("✅ Created 'Server Manager' role")
+                
+                await target_user.add_roles(manage_role, reason="Fix command - grant manage roles")
+                await ctx.send(f"✅ Gave manage roles permission to {target_user.display_name}")
+            else:
+                await ctx.send(f"ℹ️ {target_user.display_name} already has manage roles permission")
+        else:
+            await ctx.send("❌ User with ID 854233015475109888 not found in this server")
+        
+        # Get Members and Discord App roles
+        members_role = discord.utils.get(guild.roles, name="Members")
+        discord_app_role = discord.utils.get(guild.roles, name="Discord App")
+        
+        if not members_role:
+            await ctx.send("❌ 'Members' role not found in this server")
+            return
+        
+        if not discord_app_role:
+            await ctx.send("❌ 'Discord App' role not found in this server")
+            return
+        
+        # Assign roles to members
+        human_count = 0
+        bot_count = 0
+        
+        for member in guild.members:
+            try:
+                if member.bot:
+                    # Assign Discord App role to bots
+                    if discord_app_role not in member.roles:
+                        await member.add_roles(discord_app_role, reason="Fix command - bot role assignment")
+                        bot_count += 1
+                else:
+                    # Assign Members role to humans
+                    if members_role not in member.roles:
+                        await member.add_roles(members_role, reason="Fix command - human role assignment")
+                        human_count += 1
+            except discord.HTTPException:
+                # Skip members we can't modify
+                continue
+        
+        await ctx.send(f"👥 Role assignment complete: {human_count} humans got Members role, {bot_count} bots got Discord App role")
+        await ctx.send("✅ **Fix process completed successfully!**")
+        
+    except discord.HTTPException as e:
+        await ctx.send(f"❌ Discord API error: {e}")
+    except Exception as e:
+        await ctx.send(f"❌ Unexpected error: {e}")
+
+@fix.error
+async def fix_error(ctx, error):
+    if isinstance(error, commands.MissingPermissions):
+        await ctx.send("❌ You need 'Manage Roles' permission to use this command.")
+    else:
+        await ctx.send(f"❌ An error occurred: {error}")
+
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
