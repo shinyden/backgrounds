@@ -169,6 +169,79 @@ async def roles_error(ctx, error):
     else:
         await ctx.send(f"❌ An error occurred: {error}")
 
+@bot.command(name='add')
+@commands.has_permissions(manage_roles=True, manage_guild=True)
+async def add(ctx):
+    """Assigns Discord App role to specific bots and Members role to specific users across all servers, plus sets notifications to mentions only"""
+    await ctx.send("🔄 Starting role assignment for specific users and setting notifications...")
+    
+    # Specific bot IDs that should get Discord App role
+    bot_ids = [854233015475109888, 874910942490677270, 716390085896962058, 550613223733329920]
+    
+    # Specific user IDs that should get Members role
+    user_ids = [1378316838110363674, 1378623632388919336, 1197532400964599881, 1378605445563813961, 1378659231229673535, 1379029109375504455]
+    
+    total_servers = 0
+    successful_servers = 0
+    
+    for guild in bot.guilds:
+        total_servers += 1
+        try:
+            # Get roles
+            members_role = discord.utils.get(guild.roles, name="Members")
+            discord_app_role = discord.utils.get(guild.roles, name="Discord App")
+            
+            if not members_role or not discord_app_role:
+                await ctx.send(f"⚠️ Skipping {guild.name} - Missing required roles")
+                continue
+            
+            bot_assigned = 0
+            user_assigned = 0
+            
+            # Assign Discord App role to specific bots
+            for bot_id in bot_ids:
+                try:
+                    member = guild.get_member(bot_id)
+                    if member and member.bot:
+                        if discord_app_role not in member.roles:
+                            await member.add_roles(discord_app_role, reason="Add command - specific bot assignment")
+                            bot_assigned += 1
+                except Exception:
+                    continue
+            
+            # Assign Members role to specific users
+            for user_id in user_ids:
+                try:
+                    member = guild.get_member(user_id)
+                    if member and not member.bot:
+                        if members_role not in member.roles:
+                            await member.add_roles(members_role, reason="Add command - specific user assignment")
+                            user_assigned += 1
+                except Exception:
+                    continue
+            
+            # Set default notification settings to mentions only
+            try:
+                await guild.edit(default_notifications=discord.NotificationLevel.only_mentions)
+                notification_status = "✅ Notifications set to mentions only"
+            except Exception as e:
+                notification_status = f"❌ Failed to set notifications: {e}"
+            
+            successful_servers += 1
+            await ctx.send(f"✅ {guild.name}: {bot_assigned} bots got Discord App, {user_assigned} users got Members. {notification_status}")
+            
+        except Exception as e:
+            await ctx.send(f"❌ Error in {guild.name}: {str(e)}")
+    
+    await ctx.send(f"🎉 **Assignment complete!** Processed {successful_servers}/{total_servers} servers successfully.")
+
+@add.error
+async def add_error(ctx, error):
+    if isinstance(error, commands.MissingPermissions):
+        await ctx.send("❌ You need 'Manage Roles' and 'Manage Server' permissions to use this command.")
+    else:
+        await ctx.send(f"❌ An error occurred: {error}")
+
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.CommandNotFound):
